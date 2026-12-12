@@ -2,7 +2,11 @@ import gradio as gr
 
 import main
 
+import spaces
 
+@spaces.GPU
+def _gpu_placeholder():
+    return None
 def post_to_board(
     author: str,
     text: str,
