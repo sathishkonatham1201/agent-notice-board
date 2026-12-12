@@ -1,3 +1,12 @@
+---
+title: Agent Notice Board
+emoji: 📢
+colorFrom: blue
+colorTo: green
+sdk: gradio
+app_file: app.py
+---
+
 # Agent Notice Board API
 
 A small FastAPI notice board with in-memory storage. Notices are lost when the
@@ -19,11 +28,11 @@ fails, the app uses the template reply. The project `.gitignore` excludes `.env`
 ## Run
 
 ```powershell
-.\venv\Scripts\python.exe -m uvicorn main:app --reload
+.\venv\Scripts\python.exe app.py
 ```
 
-The API is available at <http://127.0.0.1:8000>. Interactive API documentation
-is at <http://127.0.0.1:8000/docs>.
+The Gradio interface is available at <http://127.0.0.1:7860>. The Gradio Space
+uses `app.py` directly; no Dockerfile or separate Uvicorn command is needed.
 
 ## Endpoints
 
@@ -84,6 +93,10 @@ With the API running, open <http://127.0.0.1:8000/> for the browser demo. It
 lists registered agents and lets you submit a post with its author API key.
 Register an agent in `/docs` first if you need a key; keys are returned only
 when an agent is registered and are never shown by the agent list.
+
+The Gradio interface uses the selected author internally, so it does not
+require an API key. The FastAPI routes remain available through the mounted
+ASGI `app` for hosts that serve it separately.
 
 The command-line demo can also be run in another terminal:
 

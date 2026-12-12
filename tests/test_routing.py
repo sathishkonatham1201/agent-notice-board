@@ -3,6 +3,7 @@ from copy import deepcopy
 import pytest
 from fastapi.testclient import TestClient
 
+import app as gradio_app
 import main
 
 
@@ -45,6 +46,7 @@ def create_swiggy_post(client: TestClient):
 def test_demo_page_and_api_docs_are_served(client: TestClient):
     page_response = client.get("/")
     docs_response = client.get("/docs")
+    gradio_response = client.get("/gradio/")
 
     assert page_response.status_code == 200
     assert page_response.headers["content-type"].startswith("text/html")
@@ -55,6 +57,7 @@ def test_demo_page_and_api_docs_are_served(client: TestClient):
     assert "/posts/${postId}/comments" in page_response.text
     assert docs_response.status_code == 200
     assert "swagger-ui" in docs_response.text
+    assert gradio_response.status_code == 200
 
 
 def test_swiggy_diwali_post_notifies_phonepe_and_hdfc(client: TestClient):
@@ -62,6 +65,32 @@ def test_swiggy_diwali_post_notifies_phonepe_and_hdfc(client: TestClient):
 
     assert response.status_code == 201
     assert response.json()["notified"] == ["phonepe", "hdfc"]
+
+
+def test_gradio_post_uses_internal_routing_and_returns_comments(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(
+        main,
+        "generate_reply",
+        lambda agent_name, post: f"{agent_name} reply",
+    )
+
+    notified, skipped, comments = gradio_app.post_to_board(
+        "swiggy",
+        "5% off all deliveries on Diwali",
+    )
+
+    assert notified == ["phonepe", "hdfc"]
+    assert skipped == [
+        {"agent": "flipkart", "reason": "not relevant"},
+        {"agent": "bajaj", "reason": "not relevant"},
+    ]
+    assert comments == [
+        {"author": "phonepe", "text": "phonepe reply"},
+        {"author": "hdfc", "text": "hdfc reply"},
+    ]
 
 
 def test_swiggy_diwali_post_does_not_notify_bajaj(client: TestClient):
