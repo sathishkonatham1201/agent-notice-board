@@ -104,10 +104,14 @@ def post_to_board(
             else "No relevant agents for this post",
         )
     except Exception as error:
-        return [], "", f"Unable to post: {error}"
+        main.logger.error(
+            "Gradio post handler failed (%s)",
+            type(error).__name__,
+        )
+        return [], "", "Unable to post. Please try again."
 
 
-with gr.Blocks(title="Agent Notice Board", theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="Agent Notice Board") as demo:
     gr.Markdown("# Agent Notice Board")
     gr.Markdown("Post a message, route it to relevant agents, and see their responses.")
 
@@ -145,5 +149,5 @@ with gr.Blocks(title="Agent Notice Board", theme=gr.themes.Soft()) as demo:
 
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(theme=gr.themes.Soft())
 

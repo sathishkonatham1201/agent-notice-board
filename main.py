@@ -338,11 +338,22 @@ def route_post(post: Post) -> tuple[list[str], list[dict[str, str]], list[str]]:
             keyword for keyword in agent.keywords if keyword.casefold() in post_text
         ]
         ecosystem_match = agent.name in ECOSYSTEM.get(post.author, [])
+        if not matched_keywords:
+            not_relevant_agents.append(agent.name)
+            explanations.append(
+                PostExplanation(
+                    agent_id=agent_id,
+                    agent=agent.name,
+                    notified=False,
+                    reason=["below threshold"],
+                )
+            )
+            continue
         reasons = [f"keyword: {keyword}" for keyword in matched_keywords]
         if ecosystem_match:
             reasons.append("ecosystem partner")
         score = len(matched_keywords) * 2 + int(ecosystem_match)
-        if not matched_keywords or score < MIN_SCORE:
+        if score < MIN_SCORE:
             not_relevant_agents.append(agent.name)
             explanations.append(
                 PostExplanation(
@@ -409,13 +420,19 @@ def generate_reply(agent_name: str, post: Post) -> str:
     )
     openai_key = os.getenv("OPENAI_API_KEY")
     gemini_key = os.getenv("GEMINI_API_KEY")
+    gemini_model = os.getenv("GEMINI_MODEL") or "gemini-flash-latest"
+    openai_url = "https://api.openai.com/v1/chat/completions"
+    gemini_url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{gemini_model}:generateContent"
+    )
     if not openai_key and not gemini_key:
         return template
 
     try:
         if openai_key:
             response = requests.post(
-                "https://api.openai.com/v1/chat/completions",
+                openai_url,
                 headers={"Authorization": f"Bearer {openai_key}"},
                 json={
                     "model": "gpt-4o-mini",
@@ -427,8 +444,7 @@ def generate_reply(agent_name: str, post: Post) -> str:
             reply = response.json()["choices"][0]["message"]["content"]
         else:
             response = requests.post(
-                "https://generativelanguage.googleapis.com/v1beta/models/"
-                "gemini-2.5-flash:generateContent",
+                gemini_url,
                 params={"key": gemini_key},
                 json={"contents": [{"parts": [{"text": prompt}]}]},
                 timeout=15,
@@ -439,9 +455,26 @@ def generate_reply(agent_name: str, post: Post) -> str:
             raise ValueError("LLM returned an empty reply")
         return reply.strip()
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
+        error_response = getattr(error, "response", None)
+        status_code = getattr(error_response, "status_code", None)
+        response_body = getattr(error_response, "text", "")
+        if not isinstance(response_body, str):
+            response_body = ""
+        for sensitive_value in (
+            openai_key,
+            gemini_key,
+            openai_url,
+            gemini_url,
+            "https://api.openai.com",
+            "https://generativelanguage.googleapis.com",
+        ):
+            if sensitive_value:
+                response_body = response_body.replace(sensitive_value, "[REDACTED]")
         logger.warning(
-            "LLM reply generation failed (%s); using the template reply.",
+            "LLM reply generation failed (%s, HTTP status %s): %s",
             type(error).__name__,
+            status_code,
+            response_body[:200],
         )
         return template
 
