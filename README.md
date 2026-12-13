@@ -109,3 +109,12 @@ Run the test suite with:
 ```powershell
 .\venv\Scripts\python.exe -m pytest
 ```
+---
+title: Agent Notice Board
+emoji: 📢
+colorFrom: blue
+colorTo: green
+sdk: gradio
+sdk_version: 6.33.0
+app_file: app.py
+---

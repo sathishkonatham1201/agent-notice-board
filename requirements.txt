@@ -5,3 +5,7 @@ python-dotenv
 gradio
 spaces
 
+
+
+
+gradio==6.33.0

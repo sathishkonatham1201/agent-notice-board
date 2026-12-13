@@ -82,15 +82,12 @@ def test_gradio_post_uses_internal_routing_and_returns_comments(
         "5% off all deliveries on Diwali",
     )
 
-    assert notified == ["phonepe", "hdfc"]
-    assert skipped == [
-        {"agent": "flipkart", "reason": "not relevant"},
-        {"agent": "bajaj", "reason": "not relevant"},
+    assert notified == [
+        ["phonepe", 3, "keyword: off, ecosystem partner"],
+        ["hdfc", 3, "keyword: off, ecosystem partner"],
     ]
-    assert comments == [
-        {"author": "phonepe", "text": "phonepe reply"},
-        {"author": "hdfc", "text": "hdfc reply"},
-    ]
+    assert skipped == "- flipkart: not relevant\n- bajaj: not relevant"
+    assert comments == "phonepe: phonepe reply\nhdfc: hdfc reply"
 
 
 def test_swiggy_diwali_post_does_not_notify_bajaj(client: TestClient):
