@@ -5,7 +5,14 @@ import gradio as gr
 import main
 
 import spaces
+import spaces
+import gradio as gr
 
+
+@spaces.GPU
+def _gpu_placeholder():
+    # Only here to satisfy ZeroGPU's startup check on the free tier.
+    return None
 
 # This placeholder only exists to satisfy ZeroGPU on the free tier; it is not part of the UI.
 @spaces.GPU
