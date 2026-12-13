@@ -79,15 +79,55 @@ def test_gradio_post_uses_internal_routing_and_returns_comments(
 
     notified, skipped, comments = gradio_app.post_to_board(
         "swiggy",
-        "5% off all deliveries on Diwali",
+        "Diwali offer: 5% off food delivery orders.",
     )
 
     assert notified == [
         ["phonepe", 3, "keyword: off, ecosystem partner"],
         ["hdfc", 3, "keyword: off, ecosystem partner"],
+        ["flipkart", 4, "keyword: order, keyword: delivery"],
     ]
-    assert skipped == "- flipkart: not relevant\n- bajaj: not relevant"
-    assert comments == "phonepe: phonepe reply\nhdfc: hdfc reply"
+    assert skipped == "- bajaj: not relevant"
+    assert comments == (
+        "phonepe: phonepe reply\n"
+        "hdfc: hdfc reply\n"
+        "flipkart: flipkart reply"
+    )
+
+
+def test_gradio_post_without_matches_returns_empty_table_and_message(client: TestClient):
+    notified, skipped, comments = gradio_app.post_to_board(
+        "swiggy",
+        "the food is good",
+    )
+
+    assert notified == []
+    assert skipped == (
+        "- phonepe: not relevant\n"
+        "- hdfc: not relevant\n"
+        "- flipkart: not relevant\n"
+        "- bajaj: not relevant"
+    )
+    assert comments == "No relevant agents for this post"
+
+
+def test_gradio_post_displays_routing_exceptions(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    def fail_routing(post):
+        raise RuntimeError("routing failed")
+
+    monkeypatch.setattr(main, "route_post", fail_routing)
+
+    notified, skipped, comments = gradio_app.post_to_board(
+        "swiggy",
+        "A sufficiently long post",
+    )
+
+    assert notified == []
+    assert skipped == ""
+    assert comments == "Unable to post: routing failed"
 
 
 def test_swiggy_diwali_post_does_not_notify_bajaj(client: TestClient):

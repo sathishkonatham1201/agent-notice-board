@@ -314,7 +314,7 @@ def authenticate_agent(author: str, api_key: str | None) -> Agent:
     return agent
 
 
-# Route a post to agents matched by keywords or the author's ecosystem.
+# Route a post to keyword-matched agents, with ecosystem partners receiving a score bonus.
 def route_post(post: Post) -> tuple[list[str], list[dict[str, str]], list[str]]:
     global next_comment_id
     notified_agents = []
@@ -342,7 +342,7 @@ def route_post(post: Post) -> tuple[list[str], list[dict[str, str]], list[str]]:
         if ecosystem_match:
             reasons.append("ecosystem partner")
         score = len(matched_keywords) * 2 + int(ecosystem_match)
-        if score < MIN_SCORE:
+        if not matched_keywords or score < MIN_SCORE:
             not_relevant_agents.append(agent.name)
             explanations.append(
                 PostExplanation(

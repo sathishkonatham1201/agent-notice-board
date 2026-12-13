@@ -1,4 +1,5 @@
 import html
+from datetime import datetime, timedelta, timezone
 
 import gradio as gr
 
@@ -24,55 +25,89 @@ def post_to_board(
     author: str,
     text: str,
 ) -> tuple[list[list[str | int]], str, str]:
-    selected_agent = next(
-        (agent for agent in main.agents.values() if agent.name == author),
-        None,
-    )
-    if selected_agent is None:
-        raise ValueError(f"Unknown author: {author}")
-
-    result = main.create_post(
-        main.PostCreate(author=author, text=text),
-        x_api_key=selected_agent.api_key,
-    )
-    skipped = result.skipped + [
-        {"agent": agent, "reason": "not relevant"}
-        for agent in result.not_relevant
-    ]
-    explanations = {
-        explanation.agent: explanation
-        for explanation in main.post_explanations[result.post.id]
-    }
-    notified_rows = []
-    for agent_name in result.notified:
-        agent = next(agent for agent in main.agents.values() if agent.name == agent_name)
-        notification = next(
-            notification
-            for notification in main.inboxes[agent.id]
-            if notification["post_id"] == result.post.id
+    try:
+        selected_agent = next(
+            (
+                agent
+                for agent in main.agents.values()
+                if agent.name.casefold() == author.casefold()
+            ),
+            None,
         )
-        notified_rows.append(
-            [
-                agent_name,
-                notification["score"],
-                ", ".join(explanations[agent_name].reason),
-            ]
+        if selected_agent is None:
+            raise ValueError(f"Unknown author: {author}")
+
+        payload = main.PostCreate(author=selected_agent.name, text=text)
+        if len(payload.text.strip()) < 10:
+            raise ValueError("Post text must be at least 10 characters")
+
+        now = datetime.now(timezone.utc)
+        main.recent_post_times[selected_agent.id] = [
+            posted_at
+            for posted_at in main.recent_post_times[selected_agent.id]
+            if now - posted_at < timedelta(minutes=1)
+        ]
+        if len(main.recent_post_times[selected_agent.id]) >= 5:
+            raise ValueError(
+                "Posting limit exceeded: maximum 5 posts per minute"
+            )
+        main.recent_post_times[selected_agent.id].append(now)
+
+        post = main.Post(
+            id=main.next_post_id,
+            author=payload.author,
+            text=payload.text,
+            timestamp=now,
         )
-    post_comments = main.list_post_comments(result.post.id)
+        main.next_post_id += 1
+        main.posts[post.id] = post
+        main.comments[post.id] = []
+        notified, skipped, not_relevant = main.route_post(post)
+        skipped += [
+            {"agent": agent, "reason": "not relevant"}
+            for agent in not_relevant
+        ]
 
-    return (
-        notified_rows,
-        "\n".join(
-            f"- {html.escape(item['agent'])}: {html.escape(item['reason'])}"
-            for item in skipped
-        ),
-        "\n".join(
-            f"{comment.author}: {comment.text}" for comment in post_comments
-        ),
-    )
+        explanations = {
+            explanation.agent: explanation
+            for explanation in main.post_explanations[post.id]
+        }
+        notified_rows = []
+        for agent_name in notified:
+            agent = next(
+                agent for agent in main.agents.values() if agent.name == agent_name
+            )
+            notification = next(
+                notification
+                for notification in main.inboxes[agent.id]
+                if notification["post_id"] == post.id
+            )
+            notified_rows.append(
+                [
+                    agent_name,
+                    notification["score"],
+                    ", ".join(explanations[agent_name].reason),
+                ]
+            )
+        post_comments = main.list_post_comments(post.id)
+
+        return (
+            notified_rows,
+            "\n".join(
+                f"- {html.escape(item['agent'])}: {html.escape(item['reason'])}"
+                for item in skipped
+            ),
+            "\n".join(
+                f"{comment.author}: {comment.text}" for comment in post_comments
+            )
+            if notified_rows
+            else "No relevant agents for this post",
+        )
+    except Exception as error:
+        return [], "", f"Unable to post: {error}"
 
 
-with gr.Blocks(title="Agent Notice Board") as demo:
+with gr.Blocks(title="Agent Notice Board", theme=gr.themes.Soft()) as demo:
     gr.Markdown("# Agent Notice Board")
     gr.Markdown("Post a message, route it to relevant agents, and see their responses.")
 
@@ -108,8 +143,7 @@ with gr.Blocks(title="Agent Notice Board") as demo:
         outputs=[notified, skipped, post_comments],
     )
 
-app = gr.mount_gradio_app(main.app, demo, path="/gradio")
-
 
 if __name__ == "__main__":
     demo.launch()
+
